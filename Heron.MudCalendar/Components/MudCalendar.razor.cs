@@ -411,11 +411,29 @@ public partial class MudCalendar<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// If true, then the day/week views will automatically scroll to the current time.
     /// </summary>
     /// <remarks>
+    /// If <see cref="AutoScrollToFirstItem"/> is also true, then the first item takes priority and the current time
+    /// is only used when there is no item to scroll to.
     /// Defaults to <c>false</c>.
     /// </remarks>
     [Parameter]
     [Category(CategoryTypes.Calendar.Behavior)]
     public bool AutoScrollToCurrentTime { get; set; }
+
+    /// <summary>
+    /// If true, then the day/week/work week views will automatically scroll to the first item of the visible day
+    /// (day view) or the item with the earliest start time of day across the visible days (week and work week views).
+    /// All-day items and items that are not visible within <see cref="MinVisibleTime"/> and <see cref="MaxVisibleTime"/>
+    /// are ignored. If there is no item to scroll to, then the view scrolls to the current time when
+    /// <see cref="AutoScrollToCurrentTime"/> is true, otherwise to <see cref="DayStartTime"/>.
+    /// </summary>
+    /// <remarks>
+    /// The view scrolls when it is first shown and whenever the visible date range changes. It also scrolls when the
+    /// first item arrives for a range that had no items, so items can be loaded asynchronously.
+    /// Defaults to <c>false</c>.
+    /// </remarks>
+    [Parameter]
+    [Category(CategoryTypes.Calendar.Behavior)]
+    public bool AutoScrollToFirstItem { get; set; }
 
     /// <summary>
     /// The function used to disable one or more date/times.

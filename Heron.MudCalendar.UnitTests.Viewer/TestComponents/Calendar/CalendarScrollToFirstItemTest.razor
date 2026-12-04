@@ -1,0 +1,48 @@
+<MudPopoverProvider></MudPopoverProvider>
+
+<MudCalendar T="CalendarItem"
+             Items="_items"
+             View="View"
+             CurrentDay="CurrentDay"
+             AutoScrollToFirstItem="AutoScroll"
+             AutoScrollToCurrentTime="AutoScrollToCurrentTime"
+             MinVisibleTime="MinVisibleTime"
+             FirstDayOfWeek="DayOfWeek.Monday"
+             ShowWorkWeek="true">
+    <ToolbarContent>
+        <MudButton OnClick="Clear">Clear items</MudButton>
+        <MudButton OnClick="AddLate">Add 10pm item today</MudButton>
+    </ToolbarContent>
+</MudCalendar>
+
+@code {
+#nullable enable
+    public static string __description__ = "Calendar Auto Scroll To First Item Tests";
+
+    [Parameter] public List<CalendarItem>? Items { get; set; }
+    [Parameter] public CalendarView View { get; set; } = CalendarView.Week;
+    [Parameter] public DateTime CurrentDay { get; set; } = DateTime.Today;
+    [Parameter] public bool AutoScroll { get; set; } = true;
+    [Parameter] public bool AutoScrollToCurrentTime { get; set; }
+    [Parameter] public TimeOnly? MinVisibleTime { get; set; }
+
+    private List<CalendarItem> _items = new();
+
+    private void Clear() => _items = [];
+
+    private void AddLate() => _items = [.. _items, new() { Start = CurrentDay.Date.AddHours(22), End = CurrentDay.Date.AddHours(23), Text = "Late item" }];
+
+    protected override void OnParametersSet()
+    {
+        // Sample items: the earliest item of the day is at 10:00 and the earliest item of the week is at 07:00 on Friday
+        var monday = CurrentDay.Date.AddDays(-(((int)CurrentDay.DayOfWeek + 6) % 7));
+
+        _items = Items ??
+        [
+            new() { Start = CurrentDay.Date.AddHours(15), End = CurrentDay.Date.AddHours(16), Text = "Today afternoon" },
+            new() { Start = CurrentDay.Date.AddHours(10), End = CurrentDay.Date.AddHours(11.5), Text = "Today first item" },
+            new() { Start = monday.AddHours(13), End = monday.AddHours(14), Text = "Monday afternoon" },
+            new() { Start = monday.AddDays(4).AddHours(7), End = monday.AddDays(4).AddHours(8), Text = "Friday earliest" }
+        ];
+    }
+}
