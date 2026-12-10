@@ -13,6 +13,8 @@ public abstract partial class DayWeekViewBase<[DynamicallyAccessedMembers(Dynami
 {
     private ElementReference _scrollDiv;
     private JsService? _jsService;
+    private DateTime? _autoScrollRangeStart;  // Tracks the range that was last auto scrolled
+    private bool _autoScrollHasItem;
 
     private int PixelsInCell => Calendar.DayCellHeight;
 
@@ -27,24 +29,21 @@ public abstract partial class DayWeekViewBase<[DynamicallyAccessedMembers(Dynami
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        Calendar.ScrollToTimeEvent += async (time) => await ScrollToDay(time);
+        Calendar.ScrollToTimeEvent += ScrollToDay;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (firstRender)
+        if (firstRender && Calendar.CellRangeSelected.HasDelegate)
         {
-            if (Calendar.CellRangeSelected.HasDelegate)
-            {
-                _jsService ??= new JsService(JsRuntime);
-                await _jsService.AddMultiSelect(CellsInDay, Calendar.Id);
-                _jsService.OnCellsSelected += OnCellRangeSelected;
-            }
-
-            await ScrollToDay();
+            _jsService ??= new JsService(JsRuntime);
+            await _jsService.AddMultiSelect(CellsInDay, Calendar.Id);
+            _jsService.OnCellsSelected += OnCellRangeSelected;
         }
+
+        await AutoScroll(firstRender);
     }
 
     protected virtual bool IsSelectable(CalendarCell<T> cell, int row)
@@ -396,6 +395,55 @@ public abstract partial class DayWeekViewBase<[DynamicallyAccessedMembers(Dynami
         return (int)Math.Round(height);
     }
 
+    private async Task AutoScroll(bool firstRender)
+    {
+        if (!Calendar.AutoScrollToFirstItem)
+        {
+            if (firstRender) await ScrollToDay();
+            return;
+        }
+
+        var rangeStart = Cells.FirstOrDefault()?.Date;
+        var firstItemTime = FirstItemTime();
+
+        if (firstRender || rangeStart != _autoScrollRangeStart)
+        {
+            // New range, scroll to the first item or the default position if there are no items
+            _autoScrollRangeStart = rangeStart;
+            _autoScrollHasItem = firstItemTime.HasValue;
+            await ScrollToDay(firstItemTime);
+        }
+        else if (!_autoScrollHasItem && firstItemTime.HasValue)
+        {
+            // Items arrived after the range was shown (e.g. loaded asynchronously)
+            _autoScrollHasItem = true;
+            await ScrollToDay(firstItemTime);
+        }
+    }
+
+    private TimeOnly? FirstItemTime()
+    {
+        int? earliest = null;
+
+        foreach (var cell in Cells)
+        {
+            foreach (var item in cell.Items)
+            {
+                // Items that started on a previous day are drawn from the top of the day, and all day items are not
+                // positioned in the grid, so neither indicates where the day's activity starts
+                if (item.AllDay || item.Start.Date != cell.Date.Date) continue;
+
+                // Items outside the visible times are not rendered
+                var minutes = item.Start.Hour * 60 + item.Start.Minute;
+                if (minutes < InvisibleMinutes || minutes - InvisibleMinutes >= MinutesInDay) continue;
+
+                if (earliest == null || minutes < earliest) earliest = minutes;
+            }
+        }
+
+        return earliest.HasValue ? new TimeOnly(earliest.Value / 60, earliest.Value % 60) : null;
+    }
+
     private async Task ScrollToDay(TimeOnly? time = null)
     {
         int startMinutes;
@@ -415,7 +463,7 @@ public abstract partial class DayWeekViewBase<[DynamicallyAccessedMembers(Dynami
         var scrollTo = PixelsInDay * percent;
 
         _jsService ??= new JsService(JsRuntime);
-        await _jsService.Scroll(_scrollDiv, (int)scrollTo);
+        await _jsService.Scroll(_scrollDiv, (int)Math.Round(scrollTo));
     }
 
     protected virtual RenderFragment<T> CellTemplate => Calendar.CellTemplate;
@@ -535,7 +583,8 @@ public abstract partial class DayWeekViewBase<[DynamicallyAccessedMembers(Dynami
     public async ValueTask DisposeAsync()
     {
         GC.SuppressFinalize(this);
-        
+        Calendar.ScrollToTimeEvent -= ScrollToDay;
+
         if (_jsService != null)
         {
             _jsService.OnCellsSelected -= OnCellRangeSelected;
